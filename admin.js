@@ -1146,6 +1146,7 @@ async function loadCertDesign() {
     ctv('ct-status').textContent = 'No design uploaded yet — the built-in certificate is being used.';
   }
   redrawCertPreview();
+  setTimeout(() => setCertDirty(false), 400);
 }
 
 async function uploadCertDesign(input) {
@@ -1168,6 +1169,7 @@ async function uploadCertDesign(input) {
 
 let _ctTimer = null;
 function redrawCertPreview() {
+  setCertDirty(true);
   clearTimeout(_ctTimer);
   _ctTimer = setTimeout(async () => {
     const canvas = ctv('ct-canvas');
@@ -1206,7 +1208,16 @@ async function saveCertDesign() {
     _ctDataUrl = '';
   }
   const r = await saveSiteContent({ certTemplate: t });
-  toast(r.success ? "Certificate design saved! ✅" : (r.error || "Save failed!"), !r.success);
+  if (!r.success) return toast(r.error || "Save failed!", true);
+  // Read it back from the database so you can see exactly what the public page will use.
+  const back = await loadSiteContent();
+  const s = certMergeTpl(back && back.certTemplate);
+  const fontNames = { montserrat: 'Montserrat', inter: 'Inter', amiri: 'Amiri', hind: 'Hind Siliguri' };
+  const box = ctv('ct-saved');
+  box.innerHTML = '✅ <strong>Saved.</strong> The certificate page now uses: font <strong>' + (fontNames[s.name.font] || s.name.font) + '</strong>, name at <strong>' + s.name.x + '% / ' + s.name.y + '%</strong>, size <strong>' + s.name.size + '</strong>' + (s.qr.on ? ', QR on' : ', QR off') + (s.id.on ? ', ID on' : ', ID off') + '.';
+  box.style.display = 'block';
+  ctv('ct-dirty').style.display = 'none';
+  toast("Certificate design saved! ✅");
 }
 
 async function removeCertDesign() {
@@ -1305,4 +1316,11 @@ async function deleteCertName(i) {
   const r = await saveCertNames(list);
   if (r.success) { cachedNames = list; toast("Deleted."); renderCertNames(); }
   else toast(r.error || "Delete failed!", true);
+}
+
+
+function setCertDirty(on) {
+  const d = document.getElementById('ct-dirty');
+  if (d) d.style.display = (on && _ctImg) ? 'block' : 'none';
+  if (on) { const s = document.getElementById('ct-saved'); if (s) s.style.display = 'none'; }
 }

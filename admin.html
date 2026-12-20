@@ -428,6 +428,8 @@ textarea.fi{min-height:70px;resize:vertical;}
           <div class="up-area" onclick="document.getElementById('ct-file').click()"><div style="font-size:1.6rem;">🖼️</div><div style="font-size:.85rem;">Click to upload your certificate design</div></div>
           <input type="file" id="ct-file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="uploadCertDesign(this)">
           <p id="ct-status" style="font-size:.8rem;color:var(--muted);margin:8px 0 0;"></p>
+          <p id="ct-dirty" style="display:none;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#FFF4D6;color:#7A5A00;font-size:.85rem;font-weight:600;">⚠️ Unsaved changes — the public certificate page will NOT change until you press <strong>Save Certificate Design</strong>.</p>
+          <p id="ct-saved" style="display:none;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#E4F7EA;color:#14693A;font-size:.85rem;"></p>
         </div>
         <div class="card" style="margin-bottom:18px;">
           <div class="fg"><label>Preview name (for testing only)</label><input class="fi" id="ct-sample" value="Abdullah Al Mamun" oninput="redrawCertPreview()"></div>
@@ -476,6 +478,7 @@ textarea.fi{min-height:70px;resize:vertical;}
           </div>
         </div>
         <button class="save-btn" onclick="saveCertDesign()">💾 Save Certificate Design</button>
+        <a class="add-btn" style="margin-left:8px;text-decoration:none;display:inline-block;" href="certificate.html" target="_blank" rel="noopener">🔍 Open certificate page</a>
         <button class="add-btn" style="margin-left:8px;" onclick="removeCertDesign()">Remove design (use built-in)</button>
       </div>
 

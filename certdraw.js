@@ -60,12 +60,25 @@
       fr.readAsDataURL(file);
     });
   };
+  var WEIGHTS = { montserrat: '800', inter: '700', hind: '700', amiri: '700' };
+  /* Make sure the chosen font is really downloaded BEFORE anything is drawn on the canvas. */
   async function ensureFont(weight, family, text) {
-    try { if (document.fonts && document.fonts.load) { await document.fonts.load(weight + ' 40px ' + family, text || 'Ab'); } } catch (e) {}
+    if (!(document.fonts && document.fonts.load)) return;
+    var first = family.split(',')[0].trim();
+    var t = text || 'Ab';
+    try { await document.fonts.load(weight + ' 48px ' + first, t); } catch (e) {}
+    try { await document.fonts.load(weight + ' 48px ' + family, t); } catch (e) {}
+    if (/[\u0980-\u09FF]/.test(t)) { try { await document.fonts.load("700 48px 'Hind Siliguri'", t); } catch (e) {} }
+    try { await document.fonts.ready; } catch (e) {}
   }
   /* data: { name, certId, verifyUrl } → returns true when drawn */
   window.drawCertTemplate = async function (canvas, img, tpl, data) {
     tpl = window.certMergeTpl(tpl);
+    var n = tpl.name, fam = FONTS[n.font] || FONTS.montserrat, weight = WEIGHTS[n.font] || '700', name = (data.name || '').trim();
+    var tok = (canvas._ctok = (canvas._ctok || 0) + 1);
+    if (name) await ensureFont(weight, fam, name);
+    if (canvas._ctok !== tok) return false;          // a newer draw started while fonts were loading
+
     var scale = Math.min(1, 2400 / img.naturalWidth);
     var W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale);
     canvas.width = W; canvas.height = H;
@@ -74,12 +87,10 @@
     ctx.drawImage(img, 0, 0, W, H);
 
     // Name
-    var n = tpl.name, fam = FONTS[n.font] || FONTS.montserrat, name = (data.name || '').trim();
     if (name) {
-      await ensureFont(n.weight || '800', fam, name);
       var size = (n.size / 100) * W, maxW = ((n.maxW || 80) / 100) * W;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = n.color || '#071F3D';
-      do { ctx.font = (n.weight || '800') + ' ' + size + 'px ' + fam; if (ctx.measureText(name).width <= maxW) break; size -= 2; } while (size > 12);
+      do { ctx.font = weight + ' ' + size + 'px ' + fam; if (ctx.measureText(name).width <= maxW) break; size -= 2; } while (size > 12);
       ctx.fillText(name, (n.x / 100) * W, (n.y / 100) * H);
     }
 
