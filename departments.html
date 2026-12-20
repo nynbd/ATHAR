@@ -31,11 +31,10 @@
   --navy:#2A4F86;--navy-lt:#3E6AA8;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{overflow-x:clip}
 body{
   font-family:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;
   background:var(--bg);color:var(--ink);
-  min-height:100vh;overflow-x:hidden;overflow-x:clip;line-height:1.6;
+  min-height:100vh;overflow-x:hidden;line-height:1.6;
 }
 img{max-width:100%;display:block}
 a{color:inherit}
@@ -454,7 +453,14 @@ body.loading{overflow:hidden;}
 .pg-values h3{font-size:1rem;margin-bottom:6px;color:var(--ink);}
 .pg-values p{color:var(--muted);font-size:.88rem;}
 @media(max-width:860px){.about-grid,.dept-grid,.pg-values{grid-template-columns:1fr;}.about-graphic{order:-1;max-width:280px;margin:0 auto;}}
-</style><script>try{var t=localStorage.getItem("athar-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
+</style><meta name="theme-color" content="#071F3D">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ATHAR Islamic Youth Forum">
+<meta property="og:title" content="Departments — ATHAR Islamic Youth Forum">
+<meta property="og:description" content="The departments of ATHAR Islamic Youth Forum — Quran learning, study circles, youth development, community service, media and events.">
+<meta name="twitter:card" content="summary">
+<script>try{var t=localStorage.getItem("athar-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 <link rel="stylesheet" href="premium.css">
 </head>
 <body class="loading">

@@ -31,11 +31,10 @@
   --navy:#2A4F86;--navy-lt:#3E6AA8;
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-html{overflow-x:clip}
 body{
   font-family:'Inter',system-ui,-apple-system,Segoe UI,sans-serif;
   background:var(--bg);color:var(--ink);
-  min-height:100vh;overflow-x:hidden;overflow-x:clip;line-height:1.6;
+  min-height:100vh;overflow-x:hidden;line-height:1.6;
 }
 img{max-width:100%;display:block}
 a{color:inherit}
@@ -437,6 +436,13 @@ body.loading{overflow:hidden;}
   .sp-ring .r1,.sp-ring .r2,.sp-disc{animation:none;}
 }
 </style>
+<meta name="theme-color" content="#071F3D">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ATHAR Islamic Youth Forum">
+<meta property="og:title" content="ATHAR Islamic Youth Forum — Inspiring Faith, Building Character">
+<meta property="og:description" content="ATHAR Islamic Youth Forum (AIYF) — a youth-led forum inspiring faith and building character through Quran learning, study circles, youth development and community service.">
+<meta name="twitter:card" content="summary">
 <script>try{var t=localStorage.getItem("athar-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
 <link rel="stylesheet" href="premium.css">
 </head>
@@ -627,7 +633,7 @@ body.loading{overflow:hidden;}
   </div>
 </section>
 
-<section class="section" id="programs" style="border-top:1px solid var(--gold-line);">
+<section class="section" id="programs" style="display:none;border-top:1px solid var(--gold-line);">
   <div class="wrap">
     <div class="section-head reveal">
       <div class="section-tag">Programs &amp; Events</div>
@@ -972,14 +978,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
+  const progSec = document.getElementById('programs');
+  if (progSec) progSec.style.display = '';
   grid.innerHTML = loadedPrograms.map((p, i) => `
     <div class="prog-card reveal" onclick="openProgramModal(${i})">
-      ${p.image ? `<img class="prog-img" src="${p.image}" alt="${p.title}" loading="lazy" decoding="async">` : `<div class="prog-img-ph">${progIcon(p.category)}</div>`}
+      ${p.image ? `<img class="prog-img" src="${escHtml(p.image)}" alt="${escHtml(p.title)}" loading="lazy" decoding="async">` : `<div class="prog-img-ph">${progIcon(p.category)}</div>`}
       <span class="prog-badge ${p.status || 'active'}">${p.status || 'active'}</span>
       <div class="prog-body">
-        ${p.category ? `<span class="prog-cat">🏷️ ${p.category}</span>` : ''}
-        <h3>${p.title}</h3>
-        <p>${p.short || ''}</p>
+        ${p.category ? `<span class="prog-cat">🏷️ ${escHtml(p.category)}</span>` : ''}
+        <h3>${escHtml(p.title)}</h3>
+        <p>${escHtml(p.short || '')}</p>
         <button class="prog-more">Read More</button>
       </div>
     </div>`).join('');
@@ -1044,9 +1052,9 @@ function openProgramModal(i) {
   const p = loadedPrograms[i];
   if (!p) return;
   document.getElementById('pg-modal-media').innerHTML = p.image
-    ? `<img class="pg-modal-img" src="${p.image}" alt="${p.title}">`
+    ? `<img class="pg-modal-img" src="${escHtml(p.image)}" alt="${escHtml(p.title)}">`
     : `<div class="pg-modal-img-ph">${progIcon(p.category)}</div>`;
-  document.getElementById('pg-modal-cat').textContent = p.category ? `🏷️ ${p.category}` : '';
+  document.getElementById('pg-modal-cat').textContent = p.category ? `🏷️ ${escHtml(p.category)}` : '';
   document.getElementById('pg-modal-cat').style.display = p.category ? 'inline-flex' : 'none';
   document.getElementById('pg-modal-title').textContent = p.title;
   document.getElementById('pg-modal-desc').textContent = p.full || p.short || '';
