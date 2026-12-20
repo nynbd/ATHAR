@@ -817,7 +817,10 @@ async function findCertificate() {
   }
 
   msg.textContent = '';
-  window._certMatches = [{ name: found }];
+  // Each participant has one fixed, verifiable ID (registered by ATHAR). Same name → same ID.
+  let certId = '';
+  try { certId = await participantCertId(found); } catch (e) {}
+  window._certMatches = [{ name: found, certId }];
   renderSelectedCertificate();
   resultBox.style.display = 'block';
   resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });

@@ -409,9 +409,12 @@ textarea.fi{min-height:70px;resize:vertical;}
       <div class="adm-sec" id="names-adm">
         <div class="card" style="margin-bottom:18px;">
           <h2>📋 Participant Names</h2>
-          <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">Only the names listed here can download a certificate on <strong>certificate.html</strong> (they type their full name). These certificates have <strong>no verify QR/ID</strong>. For winners, use <em>Participants → + Add Certificate</em> instead.</p>
+          <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">Only the names listed here can download a certificate on <strong>certificate.html</strong> (they type their full name). Each name gets its own <strong>verify ID</strong> (and QR, if switched on in Certificate Design) that anyone can check on <strong>verify.html</strong>. For winners, use <em>Participants → + Add Winner Certificate</em>.</p>
           <div class="fg"><label>Add names — one name per line</label><textarea class="fi" id="cn-input" style="min-height:140px;" placeholder="Abdullah Al Mamun&#10;Fatima Akter&#10;আব্দুর রহমান"></textarea></div>
+          <div class="fg"><label>Program / event name (shown on the verify page)</label><input class="fi" id="cn-program" placeholder="e.g. ATHAR: The First Step — Participation"></div>
           <button class="save-btn" onclick="addCertNames()">➕ Add Names</button>
+          <button class="add-btn" style="margin-left:8px;" onclick="syncParticipantCerts()">🔄 Update verify IDs for all names</button>
+          <p id="cn-sync-msg" style="font-size:.8rem;color:var(--muted);margin-top:10px;"></p>
         </div>
         <div class="card">
           <div class="fg"><label id="cn-count">Names</label><input class="fi" id="cn-search" placeholder="Search a name..." oninput="renderCertNames()"></div>

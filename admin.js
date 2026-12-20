@@ -1260,7 +1260,11 @@ let cachedNames = [];
 async function loadCertNamesAdmin() {
   const body = document.getElementById('cn-body');
   if (body) body.innerHTML = `<tr class="empty-row"><td colspan="3">Loading...</td></tr>`;
-  try { cachedNames = await loadCertNames(); } catch (e) { cachedNames = []; toast("Could not load names.", true); }
+  try {
+    const v = await loadCertNamesDoc();
+    cachedNames = v.names;
+    document.getElementById('cn-program').value = v.program || '';
+  } catch (e) { cachedNames = []; toast("Could not load names.", true); }
   renderCertNames();
   cachedDownloads = await loadCertDownloads();
   renderCertNames();
@@ -1290,32 +1294,58 @@ function renderCertNames() {
     + (rows.length > 300 ? `<tr class="empty-row"><td colspan="3">Showing the first 300 — use search to narrow down.</td></tr>` : '');
 }
 
+async function registerManyCerts(names, program, onProgress) {
+  let ok = 0, fail = 0;
+  for (let i = 0; i < names.length; i += 10) {
+    const part = names.slice(i, i + 10);
+    const res = await Promise.all(part.map(n => registerParticipantCert(n, program)));
+    res.forEach(r => r.success ? ok++ : fail++);
+    if (onProgress) onProgress(Math.min(i + 10, names.length), names.length);
+  }
+  return { ok, fail };
+}
+
 async function addCertNames() {
   const lines = document.getElementById('cn-input').value.split(/\r?\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (!lines.length) return toast("Write at least one name.", true);
+  const program = document.getElementById('cn-program').value.trim();
   const latest = await loadCertNames().catch(() => cachedNames);   // merge with the newest saved list
   const seen = new Set(latest.map(certNormName));
-  const list = [...latest];
-  let added = 0;
-  lines.forEach(n => { const k = certNormName(n); if (!seen.has(k)) { seen.add(k); list.push(n); added++; } });
-  if (!added) return toast("All these names are already in the list.", true);
+  const list = [...latest], fresh = [];
+  lines.forEach(n => { const k = certNormName(n); if (!seen.has(k)) { seen.add(k); list.push(n); fresh.push(n); } });
+  if (!fresh.length) return toast("All these names are already in the list.", true);
   list.sort((a, b) => a.localeCompare(b));
-  const r = await saveCertNames(list);
-  if (r.success) {
-    cachedNames = list;
-    document.getElementById('cn-input').value = '';
-    toast(added + " name(s) added" + (lines.length - added ? " (" + (lines.length - added) + " duplicate skipped)" : "") + " ✅");
-    renderCertNames();
-  } else toast(r.error || "Save failed!", true);
+  const r = await saveCertNames(list, program);
+  if (!r.success) return toast(r.error || "Save failed!", true);
+  cachedNames = list;
+  renderCertNames();
+  const msg = document.getElementById('cn-sync-msg');
+  const res = await registerManyCerts(fresh, program, (d, t) => { msg.textContent = 'Creating verify IDs… ' + d + ' / ' + t; });
+  msg.textContent = '';
+  document.getElementById('cn-input').value = '';
+  toast(fresh.length + " name(s) added" + (lines.length - fresh.length ? " (" + (lines.length - fresh.length) + " duplicate skipped)" : "") + (res.fail ? " — " + res.fail + " verify ID(s) failed, press 'Update verify IDs'" : " ✅"), !!res.fail);
+}
+
+async function syncParticipantCerts() {
+  if (!cachedNames.length) return toast("No names yet.", true);
+  const program = document.getElementById('cn-program').value.trim();
+  const msg = document.getElementById('cn-sync-msg');
+  const s = await saveCertNames(cachedNames, program);
+  if (!s.success) return toast(s.error || "Save failed!", true);
+  const res = await registerManyCerts(cachedNames, program, (d, t) => { msg.textContent = 'Updating verify IDs… ' + d + ' / ' + t; });
+  msg.textContent = res.fail ? ('Done with ' + res.fail + ' error(s). Try again.') : ('✅ ' + res.ok + ' verify ID(s) are ready.');
+  toast(res.fail ? "Some IDs failed — try again." : "Verify IDs updated ✅", !!res.fail);
 }
 
 async function deleteCertName(i) {
   const name = cachedNames[i];
-  if (name === undefined || !confirm('Delete "' + name + '"?')) return;
+  if (name === undefined || !confirm('Delete "' + name + '"? Their certificate and verify ID will stop working.')) return;
   const list = cachedNames.filter((_, k) => k !== i);
   const r = await saveCertNames(list);
-  if (r.success) { cachedNames = list; toast("Deleted."); renderCertNames(); }
-  else toast(r.error || "Delete failed!", true);
+  if (r.success) {
+    await revokeParticipantCert(name);
+    cachedNames = list; toast("Deleted."); renderCertNames();
+  } else toast(r.error || "Delete failed!", true);
 }
 
 

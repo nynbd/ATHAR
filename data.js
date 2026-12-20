@@ -534,16 +534,60 @@ async function loadCertNames() {
   return snap.exists() && Array.isArray(snap.data().names) ? snap.data().names : [];
 }
 
-async function saveCertNames(names) {
+async function loadCertNamesDoc() {
+  await waitForFirebase();
+  const { doc, getDoc } = window.firebaseFunctions;
+  const snap = await getDoc(doc(window.firebaseDB, "content", "certNames"));
+  const v = snap.exists() ? snap.data() : {};
+  return { names: Array.isArray(v.names) ? v.names : [], program: v.program || '' };
+}
+
+async function saveCertNames(names, program) {
   await waitForFirebase();
   const { doc, setDoc } = window.firebaseFunctions;
   try {
-    await setDoc(doc(window.firebaseDB, "content", "certNames"), { names, updatedAt: Date.now() });
+    const payload = { names, updatedAt: Date.now() };
+    if (program !== undefined) payload.program = program;
+    await setDoc(doc(window.firebaseDB, "content", "certNames"), payload, { merge: true });
     return { success: true };
   } catch (err) {
     console.error("Save names error:", err);
     return { success: false, error: err.message };
   }
+}
+
+/*===== Participant verify IDs: one fixed ID per name (same name → same ID), registered by the admin =====*/
+async function participantCertId(name) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // same alphabet as generateCertId (32 letters/digits)
+  const hex = await sha256Hex('athar-participant:' + certNormName(name));
+  let chars = '';
+  for (let i = 0; i < 12; i++) chars += alphabet[parseInt(hex.substr(i * 2, 2), 16) % 32];
+  return 'ATH-' + chars.slice(0, 4) + '-' + chars.slice(4, 8) + '-' + chars.slice(8, 12);
+}
+
+// Admin only. Safe to run again: keeps the original issue date.
+async function registerParticipantCert(name, programTitle) {
+  await waitForFirebase();
+  const { doc, getDoc, setDoc } = window.firebaseFunctions;
+  const db = window.firebaseDB;
+  try {
+    const certId = await participantCertId(name);
+    const ref = doc(db, "certificates", certId);
+    const ex = await getDoc(ref);
+    const issuedAt = ex.exists() && ex.data().issuedAt ? ex.data().issuedAt : Date.now();
+    await setDoc(ref, { certId, name: name.trim(), programTitle: programTitle || 'Participation Certificate', issuedAt, revoked: false, type: 'participant' });
+    return { success: true, certId };
+  } catch (err) {
+    console.error("Register participant certificate error:", err);
+    return { success: false, error: err.message };
+  }
+}
+
+async function revokeParticipantCert(name) {
+  try {
+    const certId = await participantCertId(name);
+    return await revokeCertificate(certId);
+  } catch (err) { return { success: false, error: err.message }; }
 }
 
 
