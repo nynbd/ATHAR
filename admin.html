@@ -661,7 +661,16 @@ textarea.fi{min-height:70px;resize:vertical;}
       <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">For winners (1st, 2nd, 3rd…). This creates a Certificate ID that anyone can check on <strong>verify.html</strong>. Put the ID/QR on the certificate you email to the winner. (Participants do not need this — add their names under <em>Participant Names</em>.)</p>
       <div class="fg"><label>Full Name *</label><input class="fi" id="cert-name" placeholder="Name as it should appear on the certificate"></div>
       <div class="fg"><label>Email *</label><input class="fi" id="cert-email" type="email" placeholder="person@email.com"></div>
-      <div class="fg"><label>Award / Program *</label><input class="fi" id="cert-program" list="cert-program-list" placeholder="e.g. Winner (1st Place) — Quran Competition"><datalist id="cert-program-list"></datalist></div>
+      <div class="fg"><label>Place / Position *</label>
+        <select class="fi" id="cert-place">
+          <option value="1st Place">🥇 1st Place</option>
+          <option value="2nd Place">🥈 2nd Place</option>
+          <option value="3rd Place">🥉 3rd Place</option>
+          <option value="Winner">🏆 Winner</option>
+          <option value="Runner-up">🏅 Runner-up</option>
+          <option value="Special Award">⭐ Special Award</option>
+        </select></div>
+      <div class="fg"><label>Event / Program *</label><input class="fi" id="cert-program" list="cert-program-list" placeholder="e.g. Quran Recitation Competition 2026"><datalist id="cert-program-list"></datalist></div>
       <div class="fm-foot">
         <button class="fc-btn" onclick="closeCertForm()">Cancel</button>
         <button class="fs-btn" id="cert-save-btn" onclick="saveNewCertificate()">Issue Certificate</button>

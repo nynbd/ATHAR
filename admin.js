@@ -858,6 +858,7 @@ function openCertForm() {
   document.getElementById('cert-name').value = '';
   document.getElementById('cert-email').value = '';
   document.getElementById('cert-program').value = '';
+  document.getElementById('cert-place').value = '1st Place';
   const dl = document.getElementById('cert-program-list');
   dl.innerHTML = (typeof cachedPrograms !== 'undefined' ? cachedPrograms : []).map(p => `<option value="${escHtml(p.title)}"></option>`).join('');
   document.getElementById('cert-form-view').style.display = 'block';
@@ -873,7 +874,8 @@ async function saveNewCertificate() {
   const name = document.getElementById('cert-name').value.trim();
   const email = document.getElementById('cert-email').value.trim();
   const programTitle = document.getElementById('cert-program').value.trim();
-  if (!name || !email || !programTitle) return toast("Name, email and program are required!", true);
+  const place = document.getElementById('cert-place').value;
+  if (!name || !email || !programTitle) return toast("Name, email and event are required!", true);
   if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Please enter a valid email.", true);
 
   const btn = document.getElementById('cert-save-btn');
@@ -885,7 +887,7 @@ async function saveNewCertificate() {
     btn.disabled = false; btn.textContent = 'Issue Certificate';
     return toast(added.error || "Could not save!", true);
   }
-  const issued = await issueCertificate({ id: added.id, name, email, programTitle });
+  const issued = await issueCertificate({ id: added.id, name, email, programTitle, place });
   if (!issued.success) {
     await deleteParticipant(added.id);
     btn.disabled = false; btn.textContent = 'Issue Certificate';

@@ -327,6 +327,8 @@ async function issueCertificate(participant) {
       certId,
       name: (participant.name || '').trim(),
       programTitle: participant.programTitle || '',
+      place: participant.place || '',
+      type: participant.place ? 'winner' : (participant.type || ''),
       issuedAt,
       revoked: false,
       emailHash,
