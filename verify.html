@@ -828,7 +828,7 @@ async function verifyCertificate(rawId) {
       '<dt>Program</dt><dd>' + esc(cert.programTitle || 'ATHAR Islamic Youth Forum Program') + '</dd>' +
       '<dt>Issued on</dt><dd>' + esc(cert.issuedAt ? fmtDate(cert.issuedAt) : '—') + '</dd>' +
       '<dt>Certificate ID</dt><dd><code>' + esc(id) + '</code></dd></dl>' +
-      '<p class="v-note">Issued by ATHAR Islamic Youth Forum.</p>';
+      '<p class="v-note">Issued by ATHAR Islamic Youth Forum. <span style="opacity:.45;font-size:.75em;">· v3</span></p>';
   }
 }
 
@@ -838,7 +838,8 @@ function categoryRow(cert) {
     const p = String(cert.place), icon = /^1/.test(p) ? '🥇' : /^2/.test(p) ? '🥈' : /^3/.test(p) ? '🥉' : '🏆';
     return '<dt>Award</dt><dd><span class="v-badge v-gold">' + icon + ' ' + esc(p) + '</span></dd>';
   }
-  return '';
+  // No place given → a participant certificate
+  return '<dt>Category</dt><dd><span class="v-badge">🎓 Participant</span></dd>';
 }
 
 document.getElementById('verify-id').addEventListener('keydown', e => { if (e.key === 'Enter') verifyCertificate(e.target.value); });
