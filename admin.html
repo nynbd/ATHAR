@@ -665,10 +665,11 @@ textarea.fi{min-height:70px;resize:vertical;}
 <div class="fm-ov" id="certmodal" onclick="if(event.target===this)closeCertForm()">
   <div class="fm">
     <div class="fm-head">
-      <h3>Add Winner Certificate</h3>
+      <h3 id="cert-modal-title">Add Winner Certificate</h3>
       <button onclick="closeCertForm()">✕</button>
     </div>
     <div id="cert-form-view">
+      <input type="hidden" id="cert-edit-id">
       <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">For winners (1st, 2nd, 3rd…). This creates a Certificate ID that anyone can check on <strong>verify.html</strong>. Put the ID/QR on the certificate you email to the winner. (Participants do not need this — add their names under <em>Participant Names</em>.)</p>
       <div class="fg"><label>Full Name *</label><input class="fi" id="cert-name" placeholder="Name as it should appear on the certificate"></div>
       <div class="fg"><label>Email *</label><input class="fi" id="cert-email" type="email" placeholder="person@email.com"></div>
@@ -689,12 +690,12 @@ textarea.fi{min-height:70px;resize:vertical;}
     </div>
     <div id="cert-done-view" style="display:none;text-align:center;padding:10px 0;">
       <div style="font-size:2.6rem;">🎓</div>
-      <h3 style="margin:8px 0 4px;">Certificate issued!</h3>
-      <p style="color:var(--muted);font-size:.85rem;">Certificate ID</p>
+      <h3 style="margin:8px 0 4px;" id="cert-done-title">Certificate issued!</h3>
+      <p style="color:var(--muted);font-size:.85rem;">The QR code and the ID are in ONE image — put it on your certificate.</p>
       <p id="cert-done-id" style="font-family:monospace;font-size:1.15rem;font-weight:700;margin:4px 0 14px;user-select:all;"></p>
-      <canvas id="cert-done-qr" width="10" height="10" style="width:150px;height:150px;margin:0 auto 10px;display:block;image-rendering:pixelated;"></canvas>
+      <canvas id="cert-done-qr" width="10" height="10" style="width:230px;height:auto;max-width:100%;margin:0 auto 12px;display:block;border:1px solid var(--line);border-radius:10px;"></canvas>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-        <button class="fc-btn" onclick="downloadCertQR()">⬇️ Download QR</button>
+        <button class="fc-btn" onclick="downloadCertQR()">⬇️ Download QR + ID</button>
         <a class="fs-btn" id="cert-done-verify" href="#" target="_blank" rel="noopener" style="text-decoration:none;">Open verify page</a>
         <button class="fc-btn" onclick="openCertForm()">+ Add another</button>
       </div>

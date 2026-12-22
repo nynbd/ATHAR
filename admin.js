@@ -430,12 +430,13 @@ async function renderParticipantsTable() {
     const phoneVal = p.phone || (p.fields && Object.entries(p.fields).find(([k]) => /phone/i.test(k))?.[1]);
     return `
     <tr>
-      <td><strong>${p.name}</strong></td>
-      <td>${p.programTitle || '—'}</td>
+      <td><strong>${escHtml(p.name || '')}</strong>${p.place ? '<br><span style="font-size:.72rem;font-weight:700;color:var(--gold-ink);">🏆 ' + escHtml(p.place) + '</span>' : ''}</td>
+      <td>${escHtml(p.programTitle || '—')}</td>
       <td style="font-size:.8rem;color:var(--muted);">${p.email}${phoneVal ? '<br>' + phoneVal : ''}</td>
       <td><span class="bs ${p.status || 'new'}">${p.status || 'new'}</span>${p.certId && p.status === 'completed' ? '<br><span style="font-size:.7rem;color:var(--muted);font-family:monospace;">' + p.certId + '</span>' : ''}</td>
       <td style="font-size:.8rem;color:var(--muted);white-space:nowrap;">${dateStr}</td>
       <td class="tbl-acts">
+        ${p.programId === 'manual' ? `<button class="e-btn" onclick="openCertForm('${p.id}')">Edit</button><button class="e-btn" onclick="downloadWinnerBadge('${p.id}')">QR+ID</button>` : ''}
         <button class="e-btn" onclick="openPartForm('${p.id}')">View</button>
         <button class="d-btn" onclick="deletePartAction('${p.id}')">Delete</button>
       </td>
@@ -854,13 +855,17 @@ async function seedAtharContent() {
 
 
 /*===== ADD CERTIFICATE (manual, no sign-up needed) =====*/
-function openCertForm() {
-  document.getElementById('cert-name').value = '';
-  document.getElementById('cert-email').value = '';
-  document.getElementById('cert-program').value = '';
-  document.getElementById('cert-place').value = '1st Place';
+function openCertForm(editId) {
+  const p = editId ? cachedParticipants.find(x => x.id === editId) : null;
+  document.getElementById('cert-edit-id').value = p ? p.id : '';
+  document.getElementById('cert-modal-title').textContent = p ? 'Edit Winner Certificate' : 'Add Winner Certificate';
+  document.getElementById('cert-save-btn').textContent = p ? 'Save Changes' : 'Issue Certificate';
+  document.getElementById('cert-name').value = p ? (p.name || '') : '';
+  document.getElementById('cert-email').value = p ? (p.email || '') : '';
+  document.getElementById('cert-program').value = p ? (p.programTitle || '') : '';
+  document.getElementById('cert-place').value = p && p.place ? p.place : (p ? 'Winner' : '1st Place');
   const dl = document.getElementById('cert-program-list');
-  dl.innerHTML = (typeof cachedPrograms !== 'undefined' ? cachedPrograms : []).map(p => `<option value="${escHtml(p.title)}"></option>`).join('');
+  dl.innerHTML = (typeof cachedPrograms !== 'undefined' ? cachedPrograms : []).map(x => `<option value="${escHtml(x.title)}"></option>`).join('');
   document.getElementById('cert-form-view').style.display = 'block';
   document.getElementById('cert-done-view').style.display = 'none';
   document.getElementById('certmodal').classList.add('open');
@@ -875,33 +880,47 @@ async function saveNewCertificate() {
   const email = document.getElementById('cert-email').value.trim();
   const programTitle = document.getElementById('cert-program').value.trim();
   const place = document.getElementById('cert-place').value;
+  const editId = document.getElementById('cert-edit-id').value;
   if (!name || !email || !programTitle) return toast("Name, email and event are required!", true);
   if (!/^\S+@\S+\.\S+$/.test(email)) return toast("Please enter a valid email.", true);
 
   const btn = document.getElementById('cert-save-btn');
-  btn.disabled = true; btn.textContent = 'Issuing...';
+  const idleLabel = editId ? 'Save Changes' : 'Issue Certificate';
+  btn.disabled = true; btn.textContent = editId ? 'Saving...' : 'Issuing...';
 
-  // A participant record is created (status "completed") so it shows in the list like any other certificate.
-  const added = await addParticipant({ name, email, programTitle, programId: 'manual', fields: {}, status: 'completed', addedBy: 'admin' });
-  if (!added.success) {
-    btn.disabled = false; btn.textContent = 'Issue Certificate';
-    return toast(added.error || "Could not save!", true);
+  let certId = '';
+  if (editId) {
+    // EDIT: same certificate ID (and QR) — only the details change.
+    const p = cachedParticipants.find(x => x.id === editId);
+    if (!p || !p.certId) { btn.disabled = false; btn.textContent = idleLabel; return toast("This record has no certificate ID.", true); }
+    const up = await updateParticipant(p.id, { name, email, programTitle, place });
+    if (!up.success) { btn.disabled = false; btn.textContent = idleLabel; return toast(up.error || "Could not save!", true); }
+    const issued = await issueCertificate({ id: p.id, certId: p.certId, name, email, programTitle, place });
+    btn.disabled = false; btn.textContent = idleLabel;
+    if (!issued.success) return toast("Could not update the certificate: " + (issued.error || "error"), true);
+    certId = issued.certId;
+  } else {
+    // A participant record is created (status "completed") so it shows in the list like any other certificate.
+    const added = await addParticipant({ name, email, programTitle, place, programId: 'manual', fields: {}, status: 'completed', addedBy: 'admin' });
+    if (!added.success) { btn.disabled = false; btn.textContent = idleLabel; return toast(added.error || "Could not save!", true); }
+    const issued = await issueCertificate({ id: added.id, name, email, programTitle, place });
+    if (!issued.success) {
+      await deleteParticipant(added.id);
+      btn.disabled = false; btn.textContent = idleLabel;
+      return toast("Certificate could not be issued: " + (issued.error || "error"), true);
+    }
+    await updateParticipant(added.id, { certId: issued.certId });
+    certId = issued.certId;
+    btn.disabled = false; btn.textContent = idleLabel;
   }
-  const issued = await issueCertificate({ id: added.id, name, email, programTitle, place });
-  if (!issued.success) {
-    await deleteParticipant(added.id);
-    btn.disabled = false; btn.textContent = 'Issue Certificate';
-    return toast("Certificate could not be issued: " + (issued.error || "error"), true);
-  }
-  await updateParticipant(added.id, { certId: issued.certId });
 
-  btn.disabled = false; btn.textContent = 'Issue Certificate';
-  document.getElementById('cert-done-id').textContent = issued.certId;
-  drawDoneQR(new URL('verify.html?id=' + encodeURIComponent(issued.certId), location.href).href, issued.certId);
-  document.getElementById('cert-done-verify').href = 'verify.html?id=' + encodeURIComponent(issued.certId);
+  document.getElementById('cert-done-title').textContent = editId ? 'Certificate updated!' : 'Certificate issued!';
+  document.getElementById('cert-done-id').textContent = certId;
+  drawDoneQR(new URL('verify.html?id=' + encodeURIComponent(certId), location.href).href, certId);
+  document.getElementById('cert-done-verify').href = 'verify.html?id=' + encodeURIComponent(certId);
   document.getElementById('cert-form-view').style.display = 'none';
   document.getElementById('cert-done-view').style.display = 'block';
-  toast("Certificate " + issued.certId + " issued!");
+  toast(editId ? "Updated ✅" : "Certificate " + certId + " issued!");
   renderParticipantsTable();
 }
 
@@ -1243,25 +1262,52 @@ async function removeCertDesign() {
 
 /*===== WINNER QR (for the certificates you email) =====*/
 let _doneQrName = 'qr';
+// One image that holds BOTH the QR code and the certificate ID (what you put on a winner's certificate).
+function drawVerifyBadge(cv, url, certId) {
+  if (!cv || !window.ATHARQR) return;
+  const m = window.ATHARQR.matrix(url), n = m.length, cell = 10, qr = n * cell, pad = 28;
+  const W = qr + pad * 2, H = pad + qr + 26 + 24 + 40 + 26 + pad;
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#D6A640'; ctx.lineWidth = 3; ctx.strokeRect(6, 6, W - 12, H - 12);
+  ctx.fillStyle = '#071F3D';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) ctx.fillRect(pad + c * cell, pad + r * cell, cell, cell);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  let y = pad + qr + 26;
+  ctx.fillStyle = '#5B6472'; ctx.font = "600 14px 'Inter',sans-serif";
+  ctx.fillText('CERTIFICATE ID', W / 2, y);
+  y += 34;
+  ctx.fillStyle = '#071F3D'; ctx.font = "800 30px 'Montserrat','Inter',sans-serif";
+  ctx.fillText(certId, W / 2, y);
+  y += 38;
+  ctx.fillStyle = '#8A6A1F'; ctx.font = "600 13px 'Inter',sans-serif";
+  ctx.fillText('Scan the QR or enter the ID on verify.html', W / 2, y);
+}
+
 function drawDoneQR(url, certId) {
   const cv = document.getElementById('cert-done-qr');
-  if (!cv || !window.ATHARQR) return;
-  const m = window.ATHARQR.matrix(url), n = m.length, cell = Math.max(4, Math.floor(400 / (n + 2)));
-  const size = (n + 2) * cell;
-  cv.width = size; cv.height = size;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = '#071F3D';
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m[r][c]) ctx.fillRect((c + 1) * cell, (r + 1) * cell, cell, cell);
-  _doneQrName = 'verify-QR-' + certId;
+  drawVerifyBadge(cv, url, certId);
+  _doneQrName = 'Verify-' + certId;
+}
+
+function saveCanvasPng(cv, fileName) {
+  const a = document.createElement('a');
+  a.href = cv.toDataURL('image/png');
+  a.download = fileName + '.png';
+  a.click();
+}
+
+function downloadWinnerBadge(id) {
+  const p = cachedParticipants.find(x => x.id === id);
+  if (!p || !p.certId) return toast("No certificate ID found.", true);
+  const cv = document.createElement('canvas');
+  drawVerifyBadge(cv, new URL('verify.html?id=' + encodeURIComponent(p.certId), location.href).href, p.certId);
+  saveCanvasPng(cv, 'Verify-' + p.certId);
 }
 
 function downloadCertQR() {
-  const cv = document.getElementById('cert-done-qr');
-  const a = document.createElement('a');
-  a.href = cv.toDataURL('image/png');
-  a.download = _doneQrName + '.png';
-  a.click();
+  saveCanvasPng(document.getElementById('cert-done-qr'), _doneQrName);
 }
 
 /*===== PARTICIPANT NAMES (download list) =====*/
