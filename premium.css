@@ -305,3 +305,6 @@ section[id],div[id="top"]{scroll-margin-top:74px;}
 /* Verify page: category / place badge */
 .v-badge{display:inline-block;padding:4px 14px;border-radius:99px;font-weight:700;font-size:.9rem;background:rgba(214,166,64,.16);border:1px solid rgba(214,166,64,.5);color:var(--gold-ink);}
 .v-gold{background:linear-gradient(135deg,#B98A2B,#E9C676);color:#071F3D;border-color:transparent;}
+
+/* Event picker on the certificate page */
+.field select{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--bg-alt);color:var(--ink);font:inherit;font-size:1rem;}

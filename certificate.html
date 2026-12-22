@@ -501,6 +501,10 @@ body.loading{overflow:hidden;}
 <section class="section" id="cert-lookup" style="padding-top:10px;">
   <div class="wrap" style="max-width:520px;">
     <div class="reveal" style="background:var(--bg);border:1px solid var(--line);border-radius:var(--r-md);padding:28px;box-shadow:0 1px 3px rgba(7,31,61,.05);">
+      <div class="field" id="cert-event-wrap" style="margin-bottom:16px;display:none;">
+        <label>Event</label>
+        <select id="cert-event"></select>
+      </div>
       <div class="field" style="margin-bottom:20px;">
         <label>Your Full Name</label>
         <input id="cert-name" placeholder="আপনার পূর্ণ নাম / Your full name" autocomplete="name">
@@ -800,9 +804,18 @@ async function findCertificate() {
   msg.textContent = 'Searching…';
   msg.style.color = 'var(--muted)';
 
+  const events = await getActiveEvents();
+  if (!events.length) {
+    msg.textContent = 'No certificate is open for download right now. Please check back later.';
+    msg.style.color = '#c0392b';
+    return;
+  }
+  const chosen = events.length > 1 ? document.getElementById('cert-event').value : events[0].id;
+  const ev = events.find(e => e.id === chosen) || events[0];
+
   let names = [];
   try {
-    names = await loadCertNames();
+    names = await loadCertNames(ev.id);
   } catch (err) {
     msg.textContent = 'Could not reach the certificate service. Please try again in a moment.';
     msg.style.color = '#c0392b';
@@ -811,16 +824,22 @@ async function findCertificate() {
   const key = certNormName(nameInput);
   const found = names.find(n => certNormName(n) === key);
   if (!found) {
-    msg.textContent = 'No certificate found for this name. Please check the spelling, or contact ATHAR if you think this is a mistake.';
+    msg.textContent = 'No certificate found for this name' + (events.length > 1 ? ' in the selected event' : '') + '. Please check the spelling, or contact ATHAR if you think this is a mistake.';
+    msg.style.color = '#c0392b';
+    return;
+  }
+  const tpl = await getCertTemplate(ev.id);
+  if (!tpl && ev.id !== 'legacy') {
+    msg.textContent = 'Your certificate is being prepared. Please check back soon.';
     msg.style.color = '#c0392b';
     return;
   }
 
   msg.textContent = '';
-  // Each participant has one fixed, verifiable ID (registered by ATHAR). Same name → same ID.
+  // Each participant has one fixed, verifiable ID per event (registered by ATHAR). Same name + event → same ID.
   let certId = '';
-  try { certId = await participantCertId(found); } catch (e) {}
-  window._certMatches = [{ name: found, certId }];
+  try { certId = await participantCertId(found, ev.id); } catch (e) {}
+  window._certMatches = [{ name: found, certId, eventId: ev.id, programTitle: ev.title }];
   renderSelectedCertificate();
   resultBox.style.display = 'block';
   resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -844,28 +863,44 @@ function fitFontSize(ctx, text, maxWidth, maxSize, minSize, weight, family) {
   return size;
 }
 
-let _certTplPromise = null;
-function getCertTemplate() {
-  if (!_certTplPromise) {
-    _certTplPromise = (async () => {
+const _certTplCache = {};
+function getCertTemplate(ev) {
+  ev = ev || 'legacy';
+  if (!_certTplCache[ev]) {
+    _certTplCache[ev] = (async () => {
       try {
         await waitForFirebase();
-        const content = await loadSiteContent();
-        const t = content && content.certTemplate;
+        const t = await loadCertTpl(ev);
         if (!t || !t.url) return null;
-        let src = /^https?:/i.test(t.url) ? t.url : await loadCertDesignImage();
+        const src = /^https?:/i.test(t.url) ? t.url : await loadCertDesignImage(ev);
         if (!src) return null;
         const img = await loadCertImage(src);
         return { tpl: certMergeTpl(t), img };
       } catch (e) { console.error('Certificate template:', e); return null; }
     })();
   }
-  return _certTplPromise;
+  return _certTplCache[ev];
+}
+
+let _certEvents = null;
+async function getActiveEvents() {
+  if (!_certEvents) {
+    try { await waitForFirebase(); _certEvents = (await loadCertEvents()).filter(e => e.active); }
+    catch (e) { _certEvents = []; }
+  }
+  return _certEvents;
+}
+
+async function initCertEvents() {
+  const evs = await getActiveEvents();
+  const sel = document.getElementById('cert-event');
+  sel.innerHTML = evs.map(e => `<option value="${escHtml(e.id)}">${escHtml(e.title)}</option>`).join('');
+  document.getElementById('cert-event-wrap').style.display = evs.length > 1 ? 'block' : 'none';
 }
 
 async function drawCertificate(p) {
   window._lastCert = p;
-  const t = await getCertTemplate();
+  const t = await getCertTemplate(p.eventId);
   if (t) {
     const certId = p.certId || '';
     const verifyUrl = certId ? new URL('verify.html?id=' + encodeURIComponent(certId), location.href).href : '';
@@ -874,7 +909,7 @@ async function drawCertificate(p) {
     window._certFileName = 'ATHAR-Certificate-' + (p.name || 'Member').replace(/\s+/g, '-') + '.png';
     return;
   }
-  drawBuiltInCertificate(p);
+  if (!p.eventId || p.eventId === 'legacy') drawBuiltInCertificate(p);
 }
 
 function drawBuiltInCertificate(p) {
@@ -1002,7 +1037,7 @@ window._emblemImg.onload = function () { if (window._lastCert) drawCertificate(w
 window._emblemImg.src = 'emblem.webp';
 
 function downloadCertificate() {
-  if (window._lastCert && window._lastCert.name) trackCertDownload(window._lastCert.name);
+  if (window._lastCert && window._lastCert.name) trackCertDownload(window._lastCert.name, window._lastCert.eventId);
   const canvas = document.getElementById('cert-canvas');
   const link = document.createElement('a');
   link.download = window._certFileName || 'ATHAR-Certificate.png';
@@ -1011,7 +1046,7 @@ function downloadCertificate() {
 }
 
 document.getElementById('cert-name').addEventListener('keydown', e => { if (e.key === 'Enter') findCertificate(); });
-document.getElementById('cert-name').addEventListener('keydown', e => { if (e.key === 'Enter') findCertificate(); });
+document.addEventListener('DOMContentLoaded', initCertEvents);
 
 </script>
 

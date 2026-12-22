@@ -99,7 +99,7 @@ function goSec(btn) {
     'mem-adm': 'Membership',
     'notice-adm': 'Notice & News',
     'daily-adm': 'Ayah & Prayer Times',
-    'names-adm': 'Participant Names',
+    'names-adm': 'Events & Participant Names',
     'cert-adm': 'Certificate Design',
     'prog-adm': 'Manage Programs & Events',
     'team-adm': 'Manage Team',
@@ -136,8 +136,8 @@ function goSec(btn) {
   // once at login — otherwise a submission made after login never shows
   // up until the admin manually reloads the whole page.
   if (secId === 'dept-adm' || secId === 'mem-adm') loadInfoLists();
-  if (secId === 'names-adm') loadCertNamesAdmin();
-  if (secId === 'cert-adm') loadCertDesign();
+  if (secId === 'names-adm') loadEventsAdmin().then(loadCertNamesAdmin);
+  if (secId === 'cert-adm') loadEventsAdmin().then(loadCertDesign);
   if (secId === 'notice-adm') loadNoticesAdmin();
   if (secId === 'daily-adm') loadDailySettings();
   if (secId === 'prog-adm') renderProgramsTable();
@@ -1133,19 +1133,26 @@ function fillCertForm(t) {
 }
 
 async function loadCertDesign() {
-  const c = await loadSiteContent();
-  const t = c && c.certTemplate;
-  fillCertForm(t);
+  const ev = curEvent();
   _ctImg = null; _ctDataUrl = '';
+  if (!ev) {
+    fillCertForm({});
+    ctv('ct-status').textContent = 'Create an event first (Events & Names → New Event).';
+    redrawCertPreview();
+    setTimeout(() => setCertDirty(false), 400);
+    return;
+  }
+  const t = await loadCertTpl(ev.id);
+  fillCertForm(t);
   if (t && t.url) {
     ctv('ct-status').textContent = 'Loading your design…';
     try {
-      const src = /^https?:/i.test(t.url) ? t.url : await loadCertDesignImage();
+      const src = /^https?:/i.test(t.url) ? t.url : await loadCertDesignImage(ev.id);
       _ctImg = await loadCertImage(src);
       ctv('ct-status').textContent = '✅ Design loaded.';
     } catch (e) { ctv('ct-status').textContent = '⚠️ The saved design image could not be loaded. Please upload it again.'; }
   } else {
-    ctv('ct-status').textContent = 'No design uploaded yet — the built-in certificate is being used.';
+    ctv('ct-status').textContent = 'No design for this event yet — upload one below.';
   }
   redrawCertPreview();
   setTimeout(() => setCertDirty(false), 400);
@@ -1202,33 +1209,34 @@ document.addEventListener('click', (e) => {
 });
 
 async function saveCertDesign() {
+  const ev = curEvent(); if (!ev) return toast("Create an event first.", true);
   const t = readCertTpl();
   if (!t.url) return toast("Upload your certificate design first.", true);
   if (_ctDataUrl) {
-    const up = await saveCertDesignImage(_ctDataUrl);
+    const up = await saveCertDesignImage(_ctDataUrl, ev.id);
     if (!up.success) return toast("Could not save the image: " + (up.error || "error"), true);
     _ctDataUrl = '';
   }
-  const r = await saveSiteContent({ certTemplate: t });
+  const r = await saveCertTpl(t, ev.id);
   if (!r.success) return toast(r.error || "Save failed!", true);
   // Read it back from the database so you can see exactly what the public page will use.
-  const back = await loadSiteContent();
-  const s = certMergeTpl(back && back.certTemplate);
+  const s = certMergeTpl(await loadCertTpl(ev.id));
   const fontNames = { montserrat: 'Montserrat', inter: 'Inter', amiri: 'Amiri', hind: 'Hind Siliguri' };
   const box = ctv('ct-saved');
-  box.innerHTML = '✅ <strong>Saved.</strong> The certificate page now uses: font <strong>' + (fontNames[s.name.font] || s.name.font) + '</strong>, name at <strong>' + s.name.x + '% / ' + s.name.y + '%</strong>, size <strong>' + s.name.size + '</strong>' + (s.qr.on ? ', QR on' : ', QR off') + (s.id.on ? ', ID on' : ', ID off') + '.';
+  box.innerHTML = '✅ <strong>Saved for “' + escHtml(ev.title) + '”.</strong> The certificate page now uses: font <strong>' + (fontNames[s.name.font] || s.name.font) + '</strong>, name at <strong>' + s.name.x + '% / ' + s.name.y + '%</strong>, size <strong>' + s.name.size + '</strong>' + (s.qr.on ? ', QR on' : ', QR off') + (s.id.on ? ', ID on' : ', ID off') + '.';
   box.style.display = 'block';
   ctv('ct-dirty').style.display = 'none';
   toast("Certificate design saved! ✅");
 }
 
 async function removeCertDesign() {
-  if (!confirm("Remove your design and go back to the built-in certificate?")) return;
-  const r = await saveSiteContent({ certTemplate: { url: '' } });
+  const ev = curEvent(); if (!ev) return;
+  if (!confirm("Remove the design of this event?")) return;
+  const r = await saveCertTpl({ url: '' }, ev.id);
   if (r.success) {
-    await saveCertDesignImage('');
+    await saveCertDesignImage('', ev.id);
     toast("Removed."); _ctImg = null; _ctDataUrl = ''; fillCertForm({});
-    ctv('ct-status').textContent = 'Built-in certificate is being used.'; redrawCertPreview();
+    ctv('ct-status').textContent = 'No design for this event yet — upload one below.'; redrawCertPreview();
   } else toast(r.error || "Failed!", true);
 }
 
@@ -1261,14 +1269,17 @@ let cachedNames = [];
 
 async function loadCertNamesAdmin() {
   const body = document.getElementById('cn-body');
+  const ev = curEvent();
+  if (!ev) {
+    cachedNames = []; cachedDownloads = {};
+    if (body) body.innerHTML = `<tr class="empty-row"><td colspan="3">Create an event first (press “New Event” above).</td></tr>`;
+    document.getElementById('cn-count').textContent = 'Names';
+    return;
+  }
   if (body) body.innerHTML = `<tr class="empty-row"><td colspan="3">Loading...</td></tr>`;
-  try {
-    const v = await loadCertNamesDoc();
-    cachedNames = v.names;
-    document.getElementById('cn-program').value = v.program || '';
-  } catch (e) { cachedNames = []; toast("Could not load names.", true); }
+  try { cachedNames = (await loadCertNamesDoc(ev.id)).names; } catch (e) { cachedNames = []; toast("Could not load names.", true); }
   renderCertNames();
-  cachedDownloads = await loadCertDownloads();
+  cachedDownloads = await loadCertDownloads(ev.id);
   renderCertNames();
 }
 
@@ -1296,11 +1307,11 @@ function renderCertNames() {
     + (rows.length > 300 ? `<tr class="empty-row"><td colspan="3">Showing the first 300 — use search to narrow down.</td></tr>` : '');
 }
 
-async function registerManyCerts(names, program, onProgress) {
+async function registerManyCerts(names, program, evId, onProgress) {
   let ok = 0, fail = 0;
   for (let i = 0; i < names.length; i += 10) {
     const part = names.slice(i, i + 10);
-    const res = await Promise.all(part.map(n => registerParticipantCert(n, program)));
+    const res = await Promise.all(part.map(n => registerParticipantCert(n, program, evId)));
     res.forEach(r => r.success ? ok++ : fail++);
     if (onProgress) onProgress(Math.min(i + 10, names.length), names.length);
   }
@@ -1308,44 +1319,45 @@ async function registerManyCerts(names, program, onProgress) {
 }
 
 async function addCertNames() {
+  const ev = curEvent(); if (!ev) return toast("Create an event first.", true);
   const lines = document.getElementById('cn-input').value.split(/\r?\n/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
   if (!lines.length) return toast("Write at least one name.", true);
-  const program = document.getElementById('cn-program').value.trim();
-  const latest = await loadCertNames().catch(() => cachedNames);   // merge with the newest saved list
+  const latest = await loadCertNames(ev.id).catch(() => cachedNames);   // merge with the newest saved list
   const seen = new Set(latest.map(certNormName));
   const list = [...latest], fresh = [];
   lines.forEach(n => { const k = certNormName(n); if (!seen.has(k)) { seen.add(k); list.push(n); fresh.push(n); } });
   if (!fresh.length) return toast("All these names are already in the list.", true);
   list.sort((a, b) => a.localeCompare(b));
-  const r = await saveCertNames(list, program);
+  const r = await saveCertNames(list, ev.title, ev.id);
   if (!r.success) return toast(r.error || "Save failed!", true);
   cachedNames = list;
   renderCertNames();
   const msg = document.getElementById('cn-sync-msg');
-  const res = await registerManyCerts(fresh, program, (d, t) => { msg.textContent = 'Creating verify IDs… ' + d + ' / ' + t; });
+  const res = await registerManyCerts(fresh, ev.title, ev.id, (d, t) => { msg.textContent = 'Creating verify IDs… ' + d + ' / ' + t; });
   msg.textContent = '';
   document.getElementById('cn-input').value = '';
   toast(fresh.length + " name(s) added" + (lines.length - fresh.length ? " (" + (lines.length - fresh.length) + " duplicate skipped)" : "") + (res.fail ? " — " + res.fail + " verify ID(s) failed, press 'Update verify IDs'" : " ✅"), !!res.fail);
 }
 
 async function syncParticipantCerts() {
+  const ev = curEvent(); if (!ev) return toast("Create an event first.", true);
   if (!cachedNames.length) return toast("No names yet.", true);
-  const program = document.getElementById('cn-program').value.trim();
   const msg = document.getElementById('cn-sync-msg');
-  const s = await saveCertNames(cachedNames, program);
+  const s = await saveCertNames(cachedNames, ev.title, ev.id);
   if (!s.success) return toast(s.error || "Save failed!", true);
-  const res = await registerManyCerts(cachedNames, program, (d, t) => { msg.textContent = 'Updating verify IDs… ' + d + ' / ' + t; });
+  const res = await registerManyCerts(cachedNames, ev.title, ev.id, (d, t) => { msg.textContent = 'Updating verify IDs… ' + d + ' / ' + t; });
   msg.textContent = res.fail ? ('Done with ' + res.fail + ' error(s). Try again.') : ('✅ ' + res.ok + ' verify ID(s) are ready.');
   toast(res.fail ? "Some IDs failed — try again." : "Verify IDs updated ✅", !!res.fail);
 }
 
 async function deleteCertName(i) {
+  const ev = curEvent(); if (!ev) return;
   const name = cachedNames[i];
-  if (name === undefined || !confirm('Delete "' + name + '"? Their certificate and verify ID will stop working.')) return;
+  if (name === undefined || !confirm('Delete "' + name + '"? Their certificate for this event will show as revoked on verify.html.')) return;
   const list = cachedNames.filter((_, k) => k !== i);
-  const r = await saveCertNames(list);
+  const r = await saveCertNames(list, undefined, ev.id);
   if (r.success) {
-    await revokeParticipantCert(name);
+    await revokeParticipantCert(name, ev.id);
     cachedNames = list; toast("Deleted."); renderCertNames();
   } else toast(r.error || "Delete failed!", true);
 }
@@ -1355,4 +1367,82 @@ function setCertDirty(on) {
   const d = document.getElementById('ct-dirty');
   if (d) d.style.display = (on && _ctImg) ? 'block' : 'none';
   if (on) { const s = document.getElementById('ct-saved'); if (s) s.style.display = 'none'; }
+}
+
+
+/*===== CERTIFICATE EVENTS (admin) =====*/
+let certEvents = [];
+let curEv = '';
+
+function curEvent() { return certEvents.find(e => e.id === curEv) || null; }
+
+function fillEventSelects() {
+  ['ev-select-n', 'ev-select-d'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = certEvents.length
+      ? certEvents.map(e => `<option value="${escHtml(e.id)}">${escHtml(e.title)}${e.active ? '' : ' (closed)'}</option>`).join('')
+      : '<option value="">— No event yet: press "New Event" —</option>';
+    el.value = curEv;
+  });
+  const ev = curEvent();
+  const chk = document.getElementById('ev-active'); if (chk) { chk.checked = !!(ev && ev.active); chk.disabled = !ev; }
+  const t = document.getElementById('ev-title-n'); if (t) t.textContent = ev ? '— ' + ev.title : '';
+}
+
+async function loadEventsAdmin() {
+  try { certEvents = await loadCertEvents(); } catch (e) { certEvents = []; }
+  if (!certEvents.some(e => e.id === curEv)) curEv = certEvents.length ? certEvents[0].id : '';
+  fillEventSelects();
+}
+
+function switchCertEvent(id) {
+  curEv = id;
+  fillEventSelects();
+  const vis = (sid) => { const el = document.getElementById(sid); return el && el.offsetParent !== null; };
+  if (vis('names-adm')) loadCertNamesAdmin();
+  if (vis('cert-adm')) loadCertDesign();
+}
+
+async function persistEvents(list, okMsg) {
+  const r = await saveCertEvents(list);
+  if (r.success) { certEvents = list; fillEventSelects(); if (okMsg) toast(okMsg); return true; }
+  toast(r.error || "Save failed!", true);
+  return false;
+}
+
+async function newCertEvent() {
+  const title = (prompt("Event name (this appears on the verify page)\nExample: Quran Competition 2026") || '').trim();
+  if (!title) return;
+  const id = 'e' + Date.now().toString(36);
+  if (await persistEvents([...certEvents, { id, title, active: true, createdAt: Date.now() }], "Event created ✅")) {
+    curEv = id; fillEventSelects();
+    loadCertNamesAdmin();
+    const d = document.getElementById('cert-adm'); if (d && d.offsetParent !== null) loadCertDesign();
+  }
+}
+
+async function renameCertEvent() {
+  const ev = curEvent(); if (!ev) return toast("Create an event first.", true);
+  const title = (prompt("New event name:", ev.title) || '').trim();
+  if (!title || title === ev.title) return;
+  if (await persistEvents(certEvents.map(e => e.id === ev.id ? { ...e, title } : e), "Renamed ✅ — press “Update verify IDs for all names” so the verify pages show the new name.")) loadCertNamesAdmin();
+}
+
+async function toggleEventActive() {
+  const ev = curEvent(); if (!ev) return;
+  const on = document.getElementById('ev-active').checked;
+  await persistEvents(certEvents.map(e => e.id === ev.id ? { ...e, active: on } : e), on ? "Open — participants can download." : "Closed — downloads stopped. Verify still works.");
+}
+
+async function deleteCertEvent() {
+  const ev = curEvent(); if (!ev) return toast("No event selected.", true);
+  if (!confirm('Delete the event "' + ev.title + '"?\n\nIts names list and certificate design will be removed and nobody can download it anymore.\nCertificates that were already issued STAY valid on verify.html.')) return;
+  await saveCertNames([], ev.title, ev.id);
+  await saveCertDesignImage('', ev.id);
+  await saveCertTpl({ url: '' }, ev.id);
+  if (await persistEvents(certEvents.filter(e => e.id !== ev.id), "Event deleted.")) {
+    curEv = certEvents.length ? certEvents[0].id : '';
+    fillEventSelects(); loadCertNamesAdmin();
+  }
 }

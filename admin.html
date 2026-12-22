@@ -194,7 +194,7 @@ textarea.fi{min-height:70px;resize:vertical;}
         <button class="adm-nb" data-sec="part-adm" onclick="goSec(this)"><span class="ico">🙋</span>Participants</button>
 
         <div class="adm-ns">Settings</div>
-        <button class="adm-nb" data-sec="names-adm" onclick="goSec(this)"><span class="ico">📋</span>Participant Names</button>
+        <button class="adm-nb" data-sec="names-adm" onclick="goSec(this)"><span class="ico">📋</span>Events &amp; Names</button>
         <button class="adm-nb" data-sec="cert-adm" onclick="goSec(this)"><span class="ico">🎓</span>Certificate Design</button>
         <button class="adm-nb" data-sec="site-adm" onclick="goSec(this)"><span class="ico">⚙️</span>Site Info</button>
       </nav>
@@ -408,10 +408,20 @@ textarea.fi{min-height:70px;resize:vertical;}
       <!-- PARTICIPANT NAMES (download list) -->
       <div class="adm-sec" id="names-adm">
         <div class="card" style="margin-bottom:18px;">
-          <h2>📋 Participant Names</h2>
-          <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">Only the names listed here can download a certificate on <strong>certificate.html</strong> (they type their full name). Each name gets its own <strong>verify ID</strong> (and QR, if switched on in Certificate Design) that anyone can check on <strong>verify.html</strong>. For winners, use <em>Participants → + Add Winner Certificate</em>.</p>
+          <h2>🎪 Event</h2>
+          <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">Every event has its <strong>own names, own certificate design and own verify IDs</strong>. Closing or finishing an event never removes its certificates from <strong>verify.html</strong> — they stay valid forever. Create a new event for each new program.</p>
+          <div class="fg"><label>Current event</label><select class="fi" id="ev-select-n" onchange="switchCertEvent(this.value)"></select></div>
+          <label style="font-size:.88rem;display:block;margin-bottom:12px;"><input type="checkbox" id="ev-active" onchange="toggleEventActive()"> Open for download (participants of this event can download)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="save-btn" onclick="newCertEvent()">➕ New Event</button>
+            <button class="add-btn" onclick="renameCertEvent()">✏️ Rename</button>
+            <button class="d-btn" onclick="deleteCertEvent()">Delete event</button>
+          </div>
+        </div>
+        <div class="card" style="margin-bottom:18px;">
+          <h2>📋 Participant Names <span id="ev-title-n" style="font-weight:600;color:var(--muted);font-size:.85rem;"></span></h2>
+          <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">Only the names listed here (for the event selected above) can download that event's certificate on <strong>certificate.html</strong> (they type their full name). Each name gets its own <strong>verify ID</strong> (and QR, if switched on in Certificate Design) that anyone can check on <strong>verify.html</strong>. For winners, use <em>Participants → + Add Winner Certificate</em>.</p>
           <div class="fg"><label>Add names — one name per line</label><textarea class="fi" id="cn-input" style="min-height:140px;" placeholder="Abdullah Al Mamun&#10;Fatima Akter&#10;আব্দুর রহমান"></textarea></div>
-          <div class="fg"><label>Program / event name (shown on the verify page)</label><input class="fi" id="cn-program" placeholder="e.g. ATHAR: The First Step — Participation"></div>
           <button class="save-btn" onclick="addCertNames()">➕ Add Names</button>
           <button class="add-btn" style="margin-left:8px;" onclick="syncParticipantCerts()">🔄 Update verify IDs for all names</button>
           <p id="cn-sync-msg" style="font-size:.8rem;color:var(--muted);margin-top:10px;"></p>
@@ -426,6 +436,7 @@ textarea.fi{min-height:70px;resize:vertical;}
       <div class="adm-sec" id="cert-adm">
         <div class="card" style="margin-bottom:18px;">
           <h2>🎓 Certificate Design</h2>
+          <div class="fg"><label>Design for event</label><select class="fi" id="ev-select-d" onchange="switchCertEvent(this.value)"></select></div>
           <p style="font-size:.8rem;color:var(--muted);margin-bottom:14px;">Upload your certificate design (JPG/PNG, leave the name area empty). The participant's name, a verify QR code and the certificate ID are written on it automatically. Then click on the preview to place each item.</p>
           <input type="hidden" id="ct-url">
           <div class="up-area" onclick="document.getElementById('ct-file').click()"><div style="font-size:1.6rem;">🖼️</div><div style="font-size:.85rem;">Click to upload your certificate design</div></div>

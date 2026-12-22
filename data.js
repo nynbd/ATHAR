@@ -503,11 +503,11 @@ function safeFormUrl(u) {
 
 
 /*===== Certificate design image (kept in Firestore: content/certDesign) =====*/
-async function loadCertDesignImage() {
+async function loadCertDesignImage(ev) {
   await waitForFirebase();
   const { doc, getDoc } = window.firebaseFunctions;
   try {
-    const snap = await getDoc(doc(window.firebaseDB, "content", "certDesign"));
+    const snap = await getDoc(doc(window.firebaseDB, "content", certDocIds(ev).design));
     return snap.exists() ? (snap.data().dataUrl || '') : '';
   } catch (err) {
     console.error("Load certificate design error:", err);
@@ -515,11 +515,11 @@ async function loadCertDesignImage() {
   }
 }
 
-async function saveCertDesignImage(dataUrl) {
+async function saveCertDesignImage(dataUrl, ev) {
   await waitForFirebase();
   const { doc, setDoc } = window.firebaseFunctions;
   try {
-    await setDoc(doc(window.firebaseDB, "content", "certDesign"), { dataUrl: dataUrl || '', updatedAt: Date.now() });
+    await setDoc(doc(window.firebaseDB, "content", certDocIds(ev).design), { dataUrl: dataUrl || '', updatedAt: Date.now() });
     return { success: true };
   } catch (err) {
     console.error("Save certificate design error:", err);
@@ -529,28 +529,28 @@ async function saveCertDesignImage(dataUrl) {
 
 
 /*===== Participant names (content/certNames) — participants download by typing their name =====*/
-async function loadCertNames() {
+async function loadCertNames(ev) {
   await waitForFirebase();
   const { doc, getDoc } = window.firebaseFunctions;
-  const snap = await getDoc(doc(window.firebaseDB, "content", "certNames"));
+  const snap = await getDoc(doc(window.firebaseDB, "content", certDocIds(ev).names));
   return snap.exists() && Array.isArray(snap.data().names) ? snap.data().names : [];
 }
 
-async function loadCertNamesDoc() {
+async function loadCertNamesDoc(ev) {
   await waitForFirebase();
   const { doc, getDoc } = window.firebaseFunctions;
-  const snap = await getDoc(doc(window.firebaseDB, "content", "certNames"));
+  const snap = await getDoc(doc(window.firebaseDB, "content", certDocIds(ev).names));
   const v = snap.exists() ? snap.data() : {};
   return { names: Array.isArray(v.names) ? v.names : [], program: v.program || '' };
 }
 
-async function saveCertNames(names, program) {
+async function saveCertNames(names, program, ev) {
   await waitForFirebase();
   const { doc, setDoc } = window.firebaseFunctions;
   try {
     const payload = { names, updatedAt: Date.now() };
     if (program !== undefined) payload.program = program;
-    await setDoc(doc(window.firebaseDB, "content", "certNames"), payload, { merge: true });
+    await setDoc(doc(window.firebaseDB, "content", certDocIds(ev).names), payload, { merge: true });
     return { success: true };
   } catch (err) {
     console.error("Save names error:", err);
@@ -559,25 +559,28 @@ async function saveCertNames(names, program) {
 }
 
 /*===== Participant verify IDs: one fixed ID per name (same name → same ID), registered by the admin =====*/
-async function participantCertId(name) {
+async function participantCertId(name, ev) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // same alphabet as generateCertId (32 letters/digits)
-  const hex = await sha256Hex('athar-participant:' + certNormName(name));
+  ev = ev || CERT_LEGACY;
+  // The first event keeps its original formula so IDs already printed stay valid.
+  const salt = ev === CERT_LEGACY ? 'athar-participant:' : 'athar-participant:' + ev + ':';
+  const hex = await sha256Hex(salt + certNormName(name));
   let chars = '';
   for (let i = 0; i < 12; i++) chars += alphabet[parseInt(hex.substr(i * 2, 2), 16) % 32];
   return 'ATH-' + chars.slice(0, 4) + '-' + chars.slice(4, 8) + '-' + chars.slice(8, 12);
 }
 
 // Admin only. Safe to run again: keeps the original issue date.
-async function registerParticipantCert(name, programTitle) {
+async function registerParticipantCert(name, programTitle, ev) {
   await waitForFirebase();
   const { doc, getDoc, setDoc } = window.firebaseFunctions;
   const db = window.firebaseDB;
   try {
-    const certId = await participantCertId(name);
+    const certId = await participantCertId(name, ev);
     const ref = doc(db, "certificates", certId);
     const ex = await getDoc(ref);
     const issuedAt = ex.exists() && ex.data().issuedAt ? ex.data().issuedAt : Date.now();
-    await setDoc(ref, { certId, name: name.trim(), programTitle: programTitle || 'Participation Certificate', issuedAt, revoked: false, type: 'participant' });
+    await setDoc(ref, { certId, name: name.trim(), programTitle: programTitle || 'Participation Certificate', issuedAt, revoked: false, type: 'participant', eventId: ev || CERT_LEGACY });
     return { success: true, certId };
   } catch (err) {
     console.error("Register participant certificate error:", err);
@@ -585,36 +588,99 @@ async function registerParticipantCert(name, programTitle) {
   }
 }
 
-async function revokeParticipantCert(name) {
+async function revokeParticipantCert(name, ev) {
   try {
-    const certId = await participantCertId(name);
+    const certId = await participantCertId(name, ev);
     return await revokeCertificate(certId);
   } catch (err) { return { success: false, error: err.message }; }
 }
 
 
 /*===== Participant certificate download counter (certDownloads/{hash of name}) =====*/
-async function trackCertDownload(name) {
+async function trackCertDownload(name, ev) {
   try {
     await waitForFirebase();
+    ev = ev || CERT_LEGACY;
     const { doc, getDoc, setDoc, updateDoc } = window.firebaseFunctions;
     const db = window.firebaseDB;
-    const id = await sha256Hex(certNormName(name));
+    const id = await sha256Hex(certNormName(name) + (ev === CERT_LEGACY ? '' : '|' + ev));
     const ref = doc(db, "certDownloads", id);
     const snap = await getDoc(ref);
     if (snap.exists()) await updateDoc(ref, { count: (snap.data().count || 0) + 1, lastAt: Date.now() });
-    else await setDoc(ref, { name, count: 1, lastAt: Date.now() });
+    else await setDoc(ref, ev === CERT_LEGACY ? { name, count: 1, lastAt: Date.now() } : { name, count: 1, lastAt: Date.now(), event: ev });
   } catch (err) { console.warn("Download count not saved:", err.message); }
 }
 
 // Admin only. Returns { normalizedName: { count, lastAt } }
-async function loadCertDownloads() {
+async function loadCertDownloads(ev) {
   await waitForFirebase();
+  ev = ev || CERT_LEGACY;
   const { collection, getDocs } = window.firebaseFunctions;
   const map = {};
   try {
     const snap = await getDocs(collection(window.firebaseDB, "certDownloads"));
-    snap.forEach(s => { const v = s.data(); map[certNormName(v.name)] = { count: v.count || 0, lastAt: v.lastAt || 0 }; });
+    snap.forEach(s => { const v = s.data(); if ((v.event || CERT_LEGACY) === ev) map[certNormName(v.name)] = { count: v.count || 0, lastAt: v.lastAt || 0 }; });
   } catch (err) { console.error("Load downloads error:", err); }
   return map;
+}
+
+
+/*===== CERTIFICATE EVENTS — every event has its own names, design and verify IDs =====*/
+const CERT_LEGACY = 'legacy';   // the first event (names/design saved before events existed)
+
+function certDocIds(ev) {
+  ev = ev || CERT_LEGACY;
+  return { names: ev === CERT_LEGACY ? 'certNames' : 'certNames_' + ev, design: ev === CERT_LEGACY ? 'certDesign' : 'certDesign_' + ev, tpl: 'certTpl_' + ev };
+}
+
+async function loadCertEvents() {
+  await waitForFirebase();
+  const { doc, getDoc } = window.firebaseFunctions;
+  const db = window.firebaseDB;
+  let events = [];
+  try {
+    const s = await getDoc(doc(db, "content", "certEvents"));
+    if (s.exists() && Array.isArray(s.data().events)) events = s.data().events;
+  } catch (e) { console.error("Load events error:", e); }
+  if (!events.some(e => e.id === CERT_LEGACY)) {
+    // Names saved before events existed become the first event automatically.
+    try {
+      const n = await getDoc(doc(db, "content", "certNames"));
+      if (n.exists() && Array.isArray(n.data().names) && n.data().names.length) {
+        events = [{ id: CERT_LEGACY, title: n.data().program || 'Participation Certificate', active: true }, ...events];
+      }
+    } catch (e) {}
+  }
+  return events;
+}
+
+async function saveCertEvents(events) {
+  await waitForFirebase();
+  const { doc, setDoc } = window.firebaseFunctions;
+  try {
+    await setDoc(doc(window.firebaseDB, "content", "certEvents"), { events, updatedAt: Date.now() });
+    return { success: true };
+  } catch (err) { return { success: false, error: err.message }; }
+}
+
+async function loadCertTpl(ev) {
+  ev = ev || CERT_LEGACY;
+  if (ev === CERT_LEGACY) { const c = await loadSiteContent(); return (c && c.certTemplate) || null; }
+  await waitForFirebase();
+  const { doc, getDoc } = window.firebaseFunctions;
+  try {
+    const s = await getDoc(doc(window.firebaseDB, "content", certDocIds(ev).tpl));
+    return s.exists() ? (s.data().tpl || null) : null;
+  } catch (e) { return null; }
+}
+
+async function saveCertTpl(tpl, ev) {
+  ev = ev || CERT_LEGACY;
+  if (ev === CERT_LEGACY) return await saveSiteContent({ certTemplate: tpl });
+  await waitForFirebase();
+  const { doc, setDoc } = window.firebaseFunctions;
+  try {
+    await setDoc(doc(window.firebaseDB, "content", certDocIds(ev).tpl), { tpl, updatedAt: Date.now() });
+    return { success: true };
+  } catch (err) { return { success: false, error: err.message }; }
 }
